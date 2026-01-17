@@ -1,0 +1,63 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# IDE and editor
+.history/
+.vscode/
+*.swp
+*.swo
+
+# Claude/AI tools
+.claude/
+
+# Debug files
+debugs/
+backups/
+docs/
+*.log
+
+# AI-generated documentation (keep only README.md)
+AGENTS.md
+ALL_FIXES_COMPLETE.md
+API_MIGRATION.md
+BUG_FIX_SUMMARY.md
+BUGFIX_*.md
+BUILD_SUCCESS.md
+CHUNKING_FIX.md
+DATE_DESCRIPTION_FIX.md
+DEBUG.md
+ENHANCEMENT_SUMMARY.md
+FINAL_IMPROVEMENTS.md
+FIX_*.md
+INSTALL.md
+KNOWLEDGE_BASE_FIX.md
+LEARNING_ENHANCEMENTS.md
+MULTI_ROUND_AUTO_FILL.md
+NO_CHUNK_OPTIMIZATION.md
+OPTIMIZATION_*.md
+PERFORMANCE_OPTIMIZATION.md
+PROJECT_SUMMARY.md
+PROMPT_FIX_SUMMARY.md
+QUICKSTART.md
+REFACTOR_SUMMARY.md
+SERVER_UPGRADE.md
+STREAMING_REFACTOR.md
+TEST_CHECKLIST.md
+TWO_PHASE_ARCHITECTURE.md
+UPGRADE_GUIDE.md
+CLAUDE.md
+
+# Prompt and temp files
+prompt-*.txt
+nul
+gitignore
+
+# Personal/private files
+*.pdf
+
+# Backup files
+*.old.ts
+*.backup.ts

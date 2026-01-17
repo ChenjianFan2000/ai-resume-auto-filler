@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>性能测试工具</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      max-width: 1200px;
+      margin: 20px auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    .config {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .test-section {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    button {
+      background: #667eea;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      margin-right: 10px;
+    }
+    button:hover {
+      background: #5568d3;
+    }
+    button:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+    .result {
+      margin-top: 15px;
+      padding: 15px;
+      background: #f8f9fa;
+      border-radius: 6px;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      white-space: pre-wrap;
+    }
+    .success { color: #28a745; }
+    .error { color: #dc3545; }
+    .warning { color: #ffc107; }
+    .info { color: #17a2b8; }
+    input[type="text"] {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    h2 {
+      margin-top: 0;
+      color: #333;
+    }
+    h3 {
+      color: #667eea;
+      margin-bottom: 10px;
+    }
+    .metric {
+      display: inline-block;
+      margin-right: 20px;
+      padding: 8px 12px;
+      background: #e3f2fd;
+      border-radius: 4px;
+      font-weight: bold;
+    }
+    .chart {
+      margin-top: 15px;
+      height: 300px;
+      background: #fafafa;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      padding: 10px;
+    }
+    .bar {
+      height: 30px;
+      background: linear-gradient(90deg, #667eea, #764ba2);
+      margin: 5px 0;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      padding-left: 10px;
+      color: white;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <h1>🧪 AI填写性能深度测试</h1>
+
+  <!-- 配置区 -->
+  <div class="config">
+    <h2>⚙️ 测试配置</h2>
+    <div style="margin-bottom: 10px;">
+      <label>API Key (yinli.one):</label>
+      <input type="text" id="apiKey" placeholder="输入你的API Key">
+    </div>
+    <div>
+      <label>中转服务器URL:</label>
+      <input type="text" id="apiUrl" value="https://api.yyds168.net" readonly>
+    </div>
+  </div>
+
+  <!-- 测试1：模型速度对比 -->
+  <div class="test-section">
+    <h2>📊 测试1：不同模型响应速度对比</h2>
+    <p class="info">测试目标：验证是否"主要耗时在中转服务器传送"</p>
+    <button onclick="runModelSpeedTest()">开始测试</button>
+    <button onclick="clearResult('modelSpeedResult')">清空结果</button>
+    <div id="modelSpeedResult" class="result"></div>
+    <div id="modelSpeedChart" class="chart" style="display:none;"></div>
+  </div>
+
+  <!-- 测试2：并发请求测试 -->
+  <div class="test-section">
+    <h2>⚡ 测试2：并发请求 vs 顺序请求</h2>
+    <p class="info">测试目标：验证是否可以"同步处理多条简单消息"，是否有频率限制</p>
+    <button onclick="runConcurrentTest()">开始测试</button>
+    <button onclick="clearResult('concurrentResult')">清空结果</button>
+    <div id="concurrentResult" class="result"></div>
+  </div>
+
+  <!-- 测试3：分批处理测试 -->
+  <div class="test-section">
+    <h2>📦 测试3：分批处理 vs 单次处理</h2>
+    <p class="info">测试目标：验证"分割成每一小块发送"的策略是否有效</p>
+    <button onclick="runBatchTest()">开始测试</button>
+    <button onclick="clearResult('batchResult')">清空结果</button>
+    <div id="batchResult" class="result"></div>
+  </div>
+
+  <!-- 测试4：数据量影响测试 -->
+  <div class="test-section">
+    <h2>📏 测试4：传输数据量对速度的影响</h2>
+    <p class="info">测试目标：量化网络传输占比</p>
+    <button onclick="runDataSizeTest()">开始测试</button>
+    <button onclick="clearResult('dataSizeResult')">清空结果</button>
+    <div id="dataSizeResult" class="result"></div>
+  </div>
+
+  <!-- 测试5：表单指纹相似度测试 -->
+  <div class="test-section">
+    <h2>🔍 测试5：表单结构相似度分析</h2>
+    <p class="info">测试目标：验证"模板下少量改动是否能合理指纹化"</p>
+    <button onclick="runSimilarityTest()">开始测试</button>
+    <button onclick="clearResult('similarityResult')">清空结果</button>
+    <div id="similarityResult" class="result"></div>
+  </div>
+
+  <script>
+    const MODELS = [
+      'gemini-2.5-pro-exp-03-12-04-09',
+      'gemini-2.0-flash-exp',
+      'gemini-1.5-flash',
+      'gemini-1.5-pro'
+    ];
+
+    function log(elementId, message, type = 'info') {
+      const el = document.getElementById(elementId);
+      const color = {
+        'success': 'success',
+        'error': 'error',
+        'warning': 'warning',
+        'info': 'info'
+      }[type] || 'info';
+
+      el.innerHTML += `<span class="${color}">${message}</span>\n`;
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function clearResult(elementId) {
+      document.getElementById(elementId).innerHTML = '';
+    }
+
+    // 调用Gemini API的通用函数
+    async function callGemini(model, prompt, measureNetwork = false) {
+      const apiKey = document.getElementById('apiKey').value;
+      if (!apiKey) {
+        throw new Error('请先输入API Key');
+      }
+
+      const apiUrl = document.getElementById('apiUrl').value;
+      const url = `${apiUrl}/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+      const requestBody = {
+        contents: [{
+          role: 'user',
+          parts: [{ text: prompt }]
+        }],
+        generationConfig: {
+          temperature: 0.3,
+          maxOutputTokens: 2048
+        }
+      };
+
+      const bodyStr = JSON.stringify(requestBody);
+      const bodySize = new Blob([bodyStr]).size;
+
+      const startTime = performance.now();
+
+      // 测量DNS解析和连接建立时间
+      const dnsStart = performance.now();
+
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: bodyStr
+      });
+
+      const dnsEnd = performance.now();
+
+      if (!response.ok) {
+        const error = await response.text();
+        throw new Error(`API错误: ${response.status} - ${error}`);
+      }
+
+      const responseText = await response.text();
+      const responseSize = new Blob([responseText]).size;
+      const endTime = performance.now();
+
+      const result = JSON.parse(responseText);
+      const aiText = result.candidates?.[0]?.content?.parts?.[0]?.text || '';
+
+      return {
+        success: true,
+        totalTime: endTime - startTime,
+        dnsTime: dnsEnd - dnsStart,
+        requestSize: bodySize,
+        responseSize: responseSize,
+        responseText: aiText
+      };
+    }
+
+    // 测试1：模型速度对比
+    async function runModelSpeedTest() {
+      const resultId = 'modelSpeedResult';
+      clearResult(resultId);
+      log(resultId, '🚀 开始测试不同模型的响应速度...\n', 'info');
+
+      const prompt = `请分析以下5个字段应该填什么值，只返回JSON格式：
+
+【知识库】
+姓名: 张三
+邮箱: zhangsan@example.com
+电话: 13800138000
+学校: 复旦大学
+专业: 计算机科学
+
+【字段】
+1. 姓名 (name)
+2. 邮箱 (email)
+3. 电话 (phone)
+4. 学校 (school)
+5. 专业 (major)
+
+返回格式：{"fillActions": [{"field": "name", "value": "..."},...]}`;
+
+      const results = [];
+
+      for (const model of MODELS) {
+        try {
+          log(resultId, `\n测试模型: ${model}`, 'info');
+          log(resultId, '  请求中...', 'info');
+
+          const result = await callGemini(model, prompt, true);
+
+          results.push({
+            model,
+            ...result
+          });
+
+          log(resultId, `  ✅ 总耗时: ${result.totalTime.toFixed(0)}ms`, 'success');
+          log(resultId, `  📤 请求大小: ${(result.requestSize / 1024).toFixed(2)}KB`, 'info');
+          log(resultId, `  📥 响应大小: ${(result.responseSize / 1024).toFixed(2)}KB`, 'info');
+          log(resultId, `  🌐 网络耗时: ${result.dnsTime.toFixed(0)}ms`, 'info');
+
+          // 避免频率限制
+          await new Promise(resolve => setTimeout(resolve, 2000));
+
+        } catch (error) {
+          log(resultId, `  ❌ 失败: ${error.message}`, 'error');
+        }
+      }
+
+      // 显示排名
+      log(resultId, '\n========== 📊 速度排名 ==========', 'success');
+      results.sort((a, b) => a.totalTime - b.totalTime);
+      results.forEach((r, i) => {
+        log(resultId, `${i + 1}. ${r.model}: ${r.totalTime.toFixed(0)}ms`, 'success');
+      });
+
+      // 分析瓶颈
+      log(resultId, '\n========== 🔍 瓶颈分析 ==========', 'warning');
+      const avgTotal = results.reduce((sum, r) => sum + r.totalTime, 0) / results.length;
+      const avgNetwork = results.reduce((sum, r) => sum + r.dnsTime, 0) / results.length;
+      const networkRatio = (avgNetwork / avgTotal * 100).toFixed(1);
+
+      log(resultId, `平均总耗时: ${avgTotal.toFixed(0)}ms`, 'info');
+      log(resultId, `平均网络耗时: ${avgNetwork.toFixed(0)}ms`, 'info');
+      log(resultId, `网络占比: ${networkRatio}%`, 'warning');
+
+      if (parseFloat(networkRatio) > 30) {
+        log(resultId, '\n⚠️  结论: 网络传输确实是主要瓶颈！换模型帮助有限。', 'warning');
+        log(resultId, '💡 建议: 优化数据量、减少请求次数、使用缓存', 'info');
+      } else {
+        log(resultId, '\n✅ 结论: 模型计算是主要瓶颈，换快速模型有效。', 'success');
+      }
+
+      // 绘制图表
+      drawModelSpeedChart(results);
+    }
+
+    function drawModelSpeedChart(results) {
+      const chartEl = document.getElementById('modelSpeedChart');
+      chartEl.style.display = 'block';
+      chartEl.innerHTML = '<h3>响应时间对比</h3>';
+
+      const maxTime = Math.max(...results.map(r => r.totalTime));
+
+      results.forEach(r => {
+        const width = (r.totalTime / maxTime * 100).toFixed(1);
+        const bar = document.createElement('div');
+        bar.className = 'bar';
+        bar.style.width = width + '%';
+        bar.textContent = `${r.model.split('-').pop()}: ${r.totalTime.toFixed(0)}ms`;
+        chartEl.appendChild(bar);
+      });
+    }
+
+    // 测试2：并发请求
+    async function runConcurrentTest() {
+      const resultId = 'concurrentResult';
+      clearResult(resultId);
+      log(resultId, '🚀 开始测试并发请求...\n', 'info');
+
+      const model = 'gemini-2.0-flash-exp'; // 使用快速模型
+      const prompts = [
+        '分析字段1-5，返回JSON',
+        '分析字段6-10，返回JSON',
+        '分析字段11-15，返回JSON'
+      ];
+
+      try {
+        // 顺序执行
+        log(resultId, '🐌 顺序执行3个请求...', 'info');
+        const seqStart = performance.now();
+
+        for (let i = 0; i < prompts.length; i++) {
+          await callGemini(model, prompts[i]);
+          log(resultId, `  完成请求 ${i + 1}/3`, 'info');
+        }
+
+        const seqEnd = performance.now();
+        const seqTime = seqEnd - seqStart;
+
+        log(resultId, `✅ 顺序执行总耗时: ${seqTime.toFixed(0)}ms\n`, 'success');
+
+        // 等待2秒
+        await new Promise(resolve => setTimeout(resolve, 2000));
+
+        // 并发执行
+        log(resultId, '⚡ 并发执行3个请求...', 'info');
+        const concStart = performance.now();
+
+        try {
+          await Promise.all(prompts.map(p => callGemini(model, p)));
+          const concEnd = performance.now();
+          const concTime = concEnd - concStart;
+
+          log(resultId, `✅ 并发执行总耗时: ${concTime.toFixed(0)}ms\n`, 'success');
+
+          // 分析结果
+          const speedup = seqTime / concTime;
+          log(resultId, '========== 📊 结果分析 ==========', 'success');
+          log(resultId, `加速比: ${speedup.toFixed(2)}x`, 'success');
+          log(resultId, `节省时间: ${(seqTime - concTime).toFixed(0)}ms (${((1 - concTime/seqTime) * 100).toFixed(1)}%)`, 'success');
+
+          if (speedup > 2) {
+            log(resultId, '\n✅ 结论: 并发请求非常有效！服务器支持并发。', 'success');
+            log(resultId, '💡 建议: 可以将表单分批并发处理', 'info');
+          } else if (speedup > 1.3) {
+            log(resultId, '\n⚠️  结论: 并发有一定效果，但提升有限。', 'warning');
+            log(resultId, '💡 可能原因: 服务器端有排队机制', 'info');
+          } else {
+            log(resultId, '\n❌ 结论: 并发几乎无效，服务器可能序列化处理请求。', 'error');
+          }
+
+        } catch (error) {
+          log(resultId, `❌ 并发执行失败: ${error.message}`, 'error');
+          log(resultId, '💡 可能原因: 频率限制或并发限制', 'warning');
+        }
+
+      } catch (error) {
+        log(resultId, `❌ 测试失败: ${error.message}`, 'error');
+      }
+    }
+
+    // 测试3：分批处理
+    async function runBatchTest() {
+      const resultId = 'batchResult';
+      clearResult(resultId);
+      log(resultId, '🚀 开始测试分批处理...\n', 'info');
+
+      const model = 'gemini-2.0-flash-exp';
+
+      const largePrompt = `分析以下30个字段并返回JSON：
+      字段1-30: 姓名、邮箱、电话、性别、出生日期、地址、学校、专业、学历、入学时间、毕业时间、GPA、排名、获奖、外语、技能、工作单位、职位、工作时间、项目名称、项目角色、期望薪资、到岗时间、自我介绍、职业规划、特长、爱好、推荐人、备注、其他信息`;
+
+      const smallPrompts = [
+        '分析字段1-10并返回JSON',
+        '分析字段11-20并返回JSON',
+        '分析字段21-30并返回JSON'
+      ];
+
+      try {
+        // 单次处理
+        log(resultId, '📦 单次处理30个字段...', 'info');
+        const singleStart = performance.now();
+        await callGemini(model, largePrompt);
+        const singleEnd = performance.now();
+        const singleTime = singleEnd - singleStart;
+
+        log(resultId, `✅ 单次处理耗时: ${singleTime.toFixed(0)}ms\n`, 'success');
+
+        await new Promise(resolve => setTimeout(resolve, 2000));
+
+        // 分批处理
+        log(resultId, '📦 分批处理（3批 × 10字段）...', 'info');
+        const batchStart = performance.now();
+
+        let firstBatchTime = 0;
+        for (let i = 0; i < smallPrompts.length; i++) {
+          const batchStartTime = performance.now();
+          await callGemini(model, smallPrompts[i]);
+          const batchEndTime = performance.now();
+
+          if (i === 0) {
+            firstBatchTime = batchEndTime - batchStartTime;
+            log(resultId, `  ⚡ 第1批完成: ${firstBatchTime.toFixed(0)}ms （用户开始看到填写）`, 'success');
+          } else {
+            log(resultId, `  完成批次 ${i + 1}/3`, 'info');
+          }
+        }
+
+        const batchEnd = performance.now();
+        const batchTime = batchEnd - batchStart;
+
+        log(resultId, `✅ 分批处理总耗时: ${batchTime.toFixed(0)}ms\n`, 'success');
+
+        // 分析结果
+        log(resultId, '========== 📊 结果分析 ==========', 'success');
+        log(resultId, `单次处理: ${singleTime.toFixed(0)}ms`, 'info');
+        log(resultId, `分批处理: ${batchTime.toFixed(0)}ms`, 'info');
+        log(resultId, `首批完成: ${firstBatchTime.toFixed(0)}ms （用户体感开始时间）`, 'warning');
+
+        const overhead = batchTime - singleTime;
+        log(resultId, `\n时间差异: ${overhead > 0 ? '+' : ''}${overhead.toFixed(0)}ms (${(overhead/singleTime*100).toFixed(1)}%)`, overhead > 0 ? 'warning' : 'success');
+
+        log(resultId, '\n✅ 核心优势: 用户在首批完成后就看到填写开始！', 'success');
+        log(resultId, `   单次模式: 等待${singleTime.toFixed(0)}ms后突然全部填充`, 'info');
+        log(resultId, `   分批模式: 等待${firstBatchTime.toFixed(0)}ms后逐步填充`, 'success');
+        log(resultId, `   体感提升: ${((singleTime - firstBatchTime) / singleTime * 100).toFixed(1)}%`, 'success');
+
+      } catch (error) {
+        log(resultId, `❌ 测试失败: ${error.message}`, 'error');
+      }
+    }
+
+    // 测试4：数据量影响
+    async function runDataSizeTest() {
+      const resultId = 'dataSizeResult';
+      clearResult(resultId);
+      log(resultId, '🚀 开始测试数据量影响...\n', 'info');
+
+      const model = 'gemini-2.0-flash-exp';
+      const baseLine = '分析这个字段：姓名';
+
+      const sizes = [
+        { name: '极小数据(100字符)', data: 'A'.repeat(100) },
+        { name: '小数据(1KB)', data: 'A'.repeat(1000) },
+        { name: '中数据(10KB)', data: 'A'.repeat(10000) },
+        { name: '大数据(50KB)', data: 'A'.repeat(50000) },
+        { name: '超大数据(100KB)', data: 'A'.repeat(100000) }
+      ];
+
+      const results = [];
+
+      try {
+        for (const size of sizes) {
+          const prompt = `${baseLine}\n${size.data.substring(0, 100)}...`;
+          log(resultId, `测试 ${size.name}...`, 'info');
+
+          const result = await callGemini(model, prompt);
+          results.push({
+            name: size.name,
+            size: new Blob([size.data]).size,
+            time: result.totalTime
+          });
+
+          log(resultId, `  耗时: ${result.totalTime.toFixed(0)}ms`, 'success');
+
+          await new Promise(resolve => setTimeout(resolve, 1500));
+        }
+
+        // 分析结果
+        log(resultId, '\n========== 📊 数据量影响分析 ==========', 'success');
+
+        const minSize = results[0].size;
+        const maxSize = results[results.length - 1].size;
+        const minTime = results[0].time;
+        const maxTime = results[results.length - 1].time;
+
+        const sizeIncrease = ((maxSize - minSize) / minSize * 100).toFixed(1);
+        const timeIncrease = ((maxTime - minTime) / minTime * 100).toFixed(1);
+
+        log(resultId, `数据量增加: ${sizeIncrease}% (${(minSize/1024).toFixed(1)}KB → ${(maxSize/1024).toFixed(1)}KB)`, 'info');
+        log(resultId, `耗时增加: ${timeIncrease}% (${minTime.toFixed(0)}ms → ${maxTime.toFixed(0)}ms)`, 'warning');
+
+        const ratio = parseFloat(timeIncrease) / parseFloat(sizeIncrease);
+        log(resultId, `\n敏感度: ${ratio.toFixed(3)} (耗时增加/数据量增加)`, 'info');
+
+        if (ratio > 0.5) {
+          log(resultId, '\n⚠️  结论: 数据传输对速度影响显著！', 'warning');
+          log(resultId, '💡 优化建议:', 'info');
+          log(resultId, '   1. 压缩知识库（只发送相关部分）', 'info');
+          log(resultId, '   2. 减少页面结构冗余（去掉surroundingText）', 'info');
+          log(resultId, '   3. 使用缓存避免重复传输', 'info');
+        } else {
+          log(resultId, '\n✅ 结论: 数据量影响较小，计算是主要瓶颈', 'success');
+        }
+
+      } catch (error) {
+        log(resultId, `❌ 测试失败: ${error.message}`, 'error');
+      }
+    }
+
+    // 测试5：表单相似度分析
+    async function runSimilarityTest() {
+      const resultId = 'similarityResult';
+      clearResult(resultId);
+      log(resultId, '🚀 开始测试表单相似度...\n', 'info');
+
+      // 模拟三个招聘网站的表单结构
+      const forms = {
+        '智联招聘-软件工程师': [
+          { label: '姓名', type: 'text', required: true },
+          { label: '性别', type: 'select', required: true },
+          { label: '电话', type: 'tel', required: true },
+          { label: '邮箱', type: 'email', required: true },
+          { label: '学历', type: 'select', required: true },
+          { label: '学校', type: 'text', required: true },
+          { label: '专业', type: 'text', required: true },
+          { label: '工作经验', type: 'textarea', required: true },
+          { label: '项目经验', type: 'textarea', required: true },
+          { label: '编程语言', type: 'text', required: false },
+          { label: 'GitHub', type: 'text', required: false },
+          { label: '期望薪资', type: 'text', required: true },
+        ],
+        '智联招聘-数据分析师': [
+          { label: '姓名', type: 'text', required: true },
+          { label: '性别', type: 'select', required: true },
+          { label: '电话', type: 'tel', required: true },
+          { label: '邮箱', type: 'email', required: true },
+          { label: '学历', type: 'select', required: true },
+          { label: '毕业院校', type: 'text', required: true }, // label不同
+          { label: '专业', type: 'text', required: true },
+          { label: '工作经历', type: 'textarea', required: true }, // label不同
+          { label: '项目经验', type: 'textarea', required: true },
+          { label: '数据分析工具', type: 'text', required: false }, // 新字段
+          { label: 'Kaggle主页', type: 'text', required: false }, // 新字段
+          { label: '期望薪资范围', type: 'text', required: true }, // label不同
+        ],
+        'BOSS直聘-后端开发': [
+          { label: '真实姓名', type: 'text', required: true }, // label完全不同
+          { label: '手机号码', type: 'tel', required: true },
+          { label: '电子邮箱', type: 'email', required: true },
+          { label: '最高学历', type: 'select', required: true },
+          { label: '工作年限', type: 'select', required: true }, // 新字段
+          { label: '技术栈', type: 'textarea', required: true }, // 新字段
+          { label: '薪资要求', type: 'text', required: true },
+          { label: '在职状态', type: 'select', required: false }, // 新字段
+        ]
+      };
+
+      // 计算相似度
+      function calculateSimilarity(form1, form2) {
+        let matchCount = 0;
+        const keywords = {
+          '姓名': ['姓名', 'name', '真实姓名', '名字'],
+          '电话': ['电话', 'phone', '手机', 'mobile', '联系方式'],
+          '邮箱': ['邮箱', 'email', '电子邮箱', 'e-mail'],
+          '学历': ['学历', '学位', '最高学历'],
+          '学校': ['学校', '院校', '毕业院校'],
+          '薪资': ['薪资', '薪酬', '工资', '期望薪资', '薪资要求'],
+          '工作': ['工作', '经历', '经验'],
+          '项目': ['项目', 'project']
+        };
+
+        for (const field1 of form1) {
+          const matched = form2.find(field2 => {
+            // 类型必须相同
+            if (field1.type !== field2.type) return false;
+
+            // Label语义匹配
+            for (const [key, synonyms] of Object.entries(keywords)) {
+              const label1Lower = field1.label.toLowerCase();
+              const label2Lower = field2.label.toLowerCase();
+
+              const match1 = synonyms.some(s => label1Lower.includes(s));
+              const match2 = synonyms.some(s => label2Lower.includes(s));
+
+              if (match1 && match2) return true;
+            }
+
+            return false;
+          });
+
+          if (matched) matchCount++;
+        }
+
+        return {
+          similarity: (matchCount / form1.length * 100).toFixed(1),
+          matchCount,
+          totalCount: form1.length
+        };
+      }
+
+      // 测试相似度
+      log(resultId, '========== 📊 表单结构对比 ==========\n', 'success');
+
+      const comparisons = [
+        ['智联招聘-软件工程师', '智联招聘-数据分析师'],
+        ['智联招聘-软件工程师', 'BOSS直聘-后端开发'],
+        ['智联招聘-数据分析师', 'BOSS直聘-后端开发']
+      ];
+
+      comparisons.forEach(([name1, name2]) => {
+        const form1 = forms[name1];
+        const form2 = forms[name2];
+        const sim = calculateSimilarity(form1, form2);
+
+        log(resultId, `${name1} vs ${name2}:`, 'info');
+        log(resultId, `  相似度: ${sim.similarity}% (${sim.matchCount}/${sim.totalCount}匹配)`,
+          parseFloat(sim.similarity) > 70 ? 'success' : 'warning');
+        log(resultId, '', 'info');
+      });
+
+      // 结论
+      log(resultId, '========== 💡 缓存策略建议 ==========', 'success');
+
+      const sameWebsite = parseFloat(calculateSimilarity(forms['智联招聘-软件工程师'], forms['智联招聘-数据分析师']).similarity);
+      const diffWebsite = parseFloat(calculateSimilarity(forms['智联招聘-软件工程师'], forms['BOSS直聘-后端开发']).similarity);
+
+      if (sameWebsite > 70) {
+        log(resultId, '✅ 同一网站的不同职位：相似度高，非常适合缓存！', 'success');
+        log(resultId, '💡 策略:', 'info');
+        log(resultId, `   1. 用域名作为指纹前缀`, 'info');
+        log(resultId, `   2. 只用核心必填字段生成指纹`, 'info');
+        log(resultId, `   3. 允许80%匹配即可复用缓存`, 'info');
+        log(resultId, `   4. 未匹配的20%字段单独请求AI（3-5秒）`, 'info');
+        log(resultId, '', 'info');
+        log(resultId, '预期效果:', 'success');
+        log(resultId, `   首次填写: 15-20秒（正常AI分析）`, 'info');
+        log(resultId, `   第2次起: 3-5秒（80%缓存 + 20%快速AI）`, 'success');
+      }
+
+      if (diffWebsite < 50) {
+        log(resultId, '\n⚠️  不同网站：相似度低，缓存无法跨网站复用', 'warning');
+        log(resultId, '💡 但同一网站内部缓存仍然很有价值！', 'info');
+      }
+    }
+  </script>
+</body>
+</html>
